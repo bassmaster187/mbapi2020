@@ -1,72 +1,114 @@
-# mbapi2020 standalone (fork layer for Teslalogger)
+# mbapi2020 standalone – Fork-Ebene für Teslalogger
 
-This folder runs the upstream mbapi2020 integration **without Home Assistant**
-and writes all vehicle signals as JSON files instead.
+Dieser Fork führt die Upstream-Integration **ohne Home Assistant** aus und
+schreibt alle Fahrzeugsignale als JSON-Dateien ins Dateisystem (eine Datei pro
+VIN) – gedacht als Datenquelle für Teslalogger. Es werden **keinerlei Daten an
+Home Assistant** gesendet und es gibt **keine Abhängigkeit** von einer
+Home-Assistant-Installation.
 
-## Merge principle (important)
+## Golden rule: Upstream-Code bleibt unangetastet
 
-No file inside `custom_components/` is ever modified. Everything this fork adds
-lives here (plus `Dockerfile`), and the upstream code is only *imported* —
-`ha_shim/` provides the handful of `homeassistant.*` names that `client.py`,
-`oauth.py` etc. import at runtime. Updating upstream is therefore conflict-free:
+Unter `custom_components/` wird **keine einzige Zeile** verändert. Die gesamte
+Fork-Ebene lebt in diesem Ordner `standalone/` (plus `Dockerfile` und
+`AGENTS.md`). Der Upstream-Code wird nur *importiert*; `ha_shim/` liefert die
+wenigen `homeassistant.*`-Namen, die `client.py`, `oauth.py`, `websocket.py`
+und `repairs.py` zur Laufzeit brauchen.
+
+Dadurch bleibt das Update auf neue Maintainer-Versionen konfliktfrei:
 
 ```bash
 git fetch upstream
-git merge upstream/master      # custom_components/ is untouched on our side
-python standalone/selftest.py  # catches upstream changes to the client API
+git merge upstream/master      # custom_components/ ist bei uns unverändert
+python standalone/selftest.py  # fängt Upstream-API-Änderungen ab
 ```
 
-If upstream introduces new `homeassistant.*` imports, the selftest fails with a
-concrete ImportError — just add the missing name to the shim.
+Falls der Maintainer neue `homeassistant.*`-Importe einführt, meldet der
+Selftest einen konkreten ImportError – dann genügt es, den fehlenden Namen im
+Shim zu ergänzen.
 
-## What it does
+## Was gemacht wird
 
-1. Logs in at Mercedes ME (`async_login_new`) — the token is cached in
-   `mbapi_data/config_entry.json` and refreshed automatically.
-2. Connects the Mercedes websocket (push) exactly like the HA integration does.
-3. After every push (car `publish_updates`) the affected VIN is marked dirty.
-4. Every `write_interval` seconds all dirty cars are merged into
-   `mbapi_out/<VIN>.json`.
+1. Login bei Mercedes ME (`async_login_new`). Der Token wird in
+   `mbapi_data/config_entry.json` gecacht und automatisch erneuert – das
+   Passwort wird nur für die allererste Anmeldung gebraucht.
+2. Mercedes-WebSocket (Push) verbinden, exakt wie die HA-Integration.
+3. Nach jedem Push (Car-Objekt `publish_updates`) wird das betroffene VIN als
+   „dirty“ markiert.
+4. Alle `write_interval` Sekunden werden die dirty Fahrzeuge in
+   `mbapi_out/<VIN>.json` zusammengeführt. Zusätzlich pollt der Client im
+   `poll_interval` (wie der HA-Coordinator) REST-Nachzüge (z. B. Geofencing).
 
-## Merge semantics of the JSON files
+## Merge-Semantik der JSON-Dateien
 
-- Signals are keyed `component.attribute` (e.g. `odometer.odo`) with
-  `value`, `unit`, `retrievalstatus`, `timestamp`.
-- The existing file is read and merged: signals that were not sent again keep
-  their previous value (an unchanged km stand is never lost — across restarts too).
-- Fresh values overwrite stored ones.
-- `keep_valid_on_error: true` (default): a new reading whose retrievalstatus is
-  not `VALID` does not replace a stored `VALID` value.
+- Signale sind keyed als `component.attribute` (z. B. `odometer.odo`) mit
+  `value`, `unit`, `retrievalstatus`, `timestamp`, `display_value`.
+- Die vorhandene Datei wird zuerst gelesen und auf Signalebene zusammengeführt:
+  Ein Signal, das der Wagen nicht erneut sendet, **behält seinen bisherigen
+  Wert** – ein gleich gebliebener km-Stand überlebt also auch einen Neustart.
+- Neue Werte überschreiben die gespeicherten.
+- `keep_valid_on_error: true` (Standard): Ein frischer Messwert, dessen
+  `retrievalstatus` nicht `VALID` ist, überschreibt einen gespeicherten
+  `VALID`-Wert **nicht**.
 
-## Run
+## Aufbau
+
+| Datei | Zweck |
+|-------|-------|
+| `ha_shim/homeassistant/` | minimales Fake-`homeassistant`-Paket (Imports + Laufzeit-Helfer) |
+| `main.py` | Einstiegspunkt; spiegelt `async_setup_entry` ohne Entities |
+| `json_writer.py` | `JsonSignalWriter`: serialisiert und merged die Per-VIN-Dateien |
+| `selftest.py` | Offline-Test: Imports, Client-Aufbau, Merge-Semantik |
+| `config.example.yaml` | Konfigurationsvorlage (als `config.yaml` kopieren) |
+| `docker-compose.yml` | Betrieb neben Teslalogger mit geteiltem Ausgabe-Volume |
+| `requirements.txt` | Laufzeit-Abhängigkeiten |
+
+## Ausführen
 
 ```bash
-cp standalone/config.example.yaml standalone/config.yaml   # fill in credentials
+cp standalone/config.example.yaml standalone/config.yaml   # Zugangsdaten eintragen
 pip install -r standalone/requirements.txt
-python standalone/selftest.py        # offline sanity check
-python standalone/main.py --config standalone/config.yaml
+python standalone/selftest.py                              # Offline-Plausibilität
+python standalone/main.py --config standalone/config.yaml  # sammelt und schreibt JSON
 ```
 
-Or with Docker (image builds from the repo root):
+Der Prozess läuft dauerhaft (Strg-C beendet ihn sauber und schreibt zuletzt noch
+einmal). `standalone/config.yaml`, `mbapi_data/`, `mbapi_out/` und Logs sind
+git-ignoriert – niemals Zugangsdaten oder Tokens committen.
+
+### Docker (z. B. auf dem Pi neben Teslalogger)
 
 ```bash
-docker build -t mbapi-standalone .
-docker run -d --name mbapi \
-  -v $(pwd)/standalone/config.yaml:/app/standalone/config.yaml:ro \
-  -v mbapi_data:/app/standalone/mbapi_data \
-  -v mbapi_out:/data/mbapi_out \
-  mbapi-standalone
+docker compose -f standalone/docker-compose.yml up -d --build
 ```
 
-Point Teslalogger at the `mbapi_out` directory (shared volume / Samba / MQTT
-bridge as needed) — one JSON file per VIN.
+Das `mbapi_out`-Volume auf ein Verzeichnis zeigen, das Teslalogger lesen kann –
+dort landet eine `<VIN>.json` pro Fahrzeug.
 
-## Files
+## JSON-Aufbau (Beispiel, gekürzt)
 
-| File | Purpose |
-|------|---------|
-| `ha_shim/` | minimal fake `homeassistant` package (imports + runtime helpers) |
-| `main.py` | entry point; mirrors upstream `async_setup_entry` without entities |
-| `json_writer.py` | `JsonSignalWriter`: serialize + merge per-VIN JSON files |
-| `selftest.py` | offline test: imports, client construction, merge semantics |
-| `config.example.yaml` | configuration template |
+```json
+{
+  "vin": "W1V...",
+  "licenseplate": "SU-KI 218E",
+  "updated_at": "2026-12-18T17:51:44+01:00",
+  "meta": { "licenseplate": "...", "baumuster_description": "...",
+            "model": "...", "features": { "dcCharging": true } },
+  "signals": {
+    "odometer.odo":          {"value": 28282, "unit": "KILOMETERS", "retrievalstatus": "VALID", "timestamp": ...},
+    "electric.soc":          {"value": 41,    "unit": "PERCENT",    "retrievalstatus": "VALID", "timestamp": ...},
+    "location.positionLat":  {"value": "50,658545", "retrievalstatus": "VALID", "timestamp": ...}
+  }
+}
+```
+
+Signalfamilien: `odometer`, `tires`, `wipers`, `doors`, `windows`, `location`,
+`electric`, `auxheat`, `precond`, `binarysensors`, `caralarm`,
+`geofence_events` sowie car-level `car.*` (z. B. `car.last_message_received`,
+`car.data_collection_mode`).
+
+## Bewusste Entscheidung: Mercedes-Rohwerte
+
+`unit` enthält die Mercedes-Rohtokens (`KILOMETERS`, `PERCENT`) und Latitude/
+Longitude kommen als String mit Komma (`"50,658545"`). Das ist Absicht
+(original-treue Daten). Eine Normalisierung (`km`/`%`, Komma→Punkt) ist als
+zusätzlicher, merge-sicherer Schalter möglich – bisher aber bewusst nicht aktiv.
