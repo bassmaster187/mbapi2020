@@ -284,9 +284,13 @@ def main() -> None:
 
     logging.basicConfig(
         level=getattr(logging, str(config.get("log_level", "INFO")).upper(), logging.INFO),
-        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        format="%(levelname)-7s %(name)s: %(message)s",  # Teslalogger prepends its own timestamp
     )
     # The upstream client logs websocket frames verbosely at DEBUG level.
+    # Accounts without the geofencing service get a 403 on every poll cycle,
+    # which upstream logs at INFO - that is permanent noise, not an error.
+    # (Upstream modules log under their module name, not under DOMAIN.)
+    logging.getLogger("custom_components.mbapi2020.webapi").setLevel(logging.WARNING)
 
     try:
         asyncio.run(run(config))
