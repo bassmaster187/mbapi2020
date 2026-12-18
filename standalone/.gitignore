@@ -1,0 +1,5 @@
+# Fork layer runtime state - never commit credentials or tokens
+config.yaml
+mbapi_data/
+mbapi_out/
+*.tmp
