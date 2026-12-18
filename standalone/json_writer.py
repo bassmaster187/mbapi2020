@@ -170,6 +170,14 @@ class JsonSignalWriter:
         vehicle_information = car.vehicle_information or {}
         model = vehicle_information.get("model") or {}
         meta["model"] = model.get("model") or vehicle_information.get("modelDescription", "")
+        # Extras for Teslalogger: the marketing name (e.g. "EQV 300 AVANTGARDE") and the
+        # head unit software version - both come from the CAI master data, not the signals.
+        meta["model_description"] = vehicle_information.get("modelDescription", "")
+        meta["software_version"] = (
+            vehicle_information.get("headUnitSoftwareVersion")
+            or vehicle_information.get("headUnitSoftwareVersionRaw")
+            or ""
+        )
         if self._include_capabilities:
             meta["capabilities"] = _jsonable(car.capabilities)
 

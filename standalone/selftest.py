@@ -36,6 +36,9 @@ def check_imports() -> None:
     from custom_components.mbapi2020.repairs import assigned_vins  # noqa: F401
     from custom_components.mbapi2020.websocket import Websocket  # noqa: F401
 
+    # Fork-layer one-shot lister for the Teslalogger admin wizard.
+    import listcars  # noqa: F401
+
     assert UNITS["KILOMETERS"] == "km", UNITS["KILOMETERS"]
     assert UNITS["KG_PER_100KM"] == "kg/100km", UNITS["KG_PER_100KM"]
 
@@ -73,6 +76,10 @@ def check_json_merge() -> None:
 
         car = Car("VIN123")
         car.licenseplate = "B MB 123"
+        car.vehicle_information = {
+            "modelDescription": "EQV 300 AVANTGARDE",
+            "headUnitSoftwareVersion": "11.0.9 (D)",
+        }
         car.odometer = type("O", (), {})()
         car.electric = type("E", (), {})()
         car.odometer.odo = CarAttribute(12345, "VALID", 1)
@@ -85,6 +92,8 @@ def check_json_merge() -> None:
         doc = json.loads((out / "VIN123.json").read_text(encoding="utf-8"))
         assert doc["signals"]["odometer.odo"]["value"] == 12345, doc
         assert doc["signals"]["electric.soc"]["value"] == 80
+        assert doc["meta"]["model_description"] == "EQV 300 AVANTGARDE", doc["meta"]
+        assert doc["meta"]["software_version"] == "11.0.9 (D)", doc["meta"]
 
         # Update only the SoC; the odometer is not re-sent and must survive.
         car.electric.soc = CarAttribute(75, "VALID", 2)

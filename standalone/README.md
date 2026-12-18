@@ -57,6 +57,7 @@ Shim zu ergänzen.
 | `ha_shim/homeassistant/` | minimales Fake-`homeassistant`-Paket (Imports + Laufzeit-Helfer) |
 | `main.py` | Einstiegspunkt; spiegelt `async_setup_entry` ohne Entities |
 | `json_writer.py` | `JsonSignalWriter`: serialisiert und merged die Per-VIN-Dateien |
+| `listcars.py` | Einmal-Auswurf der Fahrzeugliste eines Accounts als JSON (Teslalogger-Admin-Wizard); nutzt denselben Token-Cache wie `main.py` |
 | `selftest.py` | Offline-Test: Imports, Client-Aufbau, Merge-Semantik |
 | `config.example.yaml` | Konfigurationsvorlage (als `config.yaml` kopieren) |
 | `docker-compose.yml` | Betrieb neben Teslalogger mit geteiltem Ausgabe-Volume |
@@ -104,7 +105,9 @@ dort landet eine `<VIN>.json` pro Fahrzeug.
 Signalfamilien: `odometer`, `tires`, `wipers`, `doors`, `windows`, `location`,
 `electric`, `auxheat`, `precond`, `binarysensors`, `caralarm`,
 `geofence_events` sowie car-level `car.*` (z. B. `car.last_message_received`,
-`car.data_collection_mode`).
+`car.data_collection_mode`). `meta` enthält zusätzlich `model_description`
+(z. B. „EQV 300 AVANTGARDE“) und `software_version` (Head-Unit-Version) aus
+den CAI-Stammdaten.
 
 ## Bewusste Entscheidung: Mercedes-Rohwerte
 
