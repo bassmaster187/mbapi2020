@@ -131,6 +131,11 @@ class HomeAssistant:
         """Schedule a background coroutine on the running loop."""
         return asyncio.ensure_future(target)
 
-    async def async_add_executor_job(self, target: Callable, *args) -> Any:
-        """Run a blocking callable in the default executor."""
-        return await self.loop.run_in_executor(None, functools.partial(target, *args))
+    def async_add_executor_job(self, target: Callable, *args) -> asyncio.Future:
+        """Run a blocking callable in the default executor.
+
+        Schedules immediately and returns the future, matching HA: upstream
+        calls this both awaited and fire-and-forget, and the fire-and-forget
+        calls must still run (an unawaited ``async def`` would not).
+        """
+        return self.loop.run_in_executor(None, functools.partial(target, *args))
