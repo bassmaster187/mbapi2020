@@ -8,6 +8,16 @@ pro VIN für **Teslalogger**.
 Remotes: `origin` = eigener Fork (bassmaster187), `upstream` =
 ReneNulschDE/mbapi2020. Branch: `master`.
 
+## Regeln für Agents – Verhalten (gelten absolut)
+
+- **Niemals selbst `git commit` ausführen.** Änderungen nur als Dateien
+  schreiben; den Commit macht der Nutzer selbst.
+- **Niemals `git push` ausführen.**
+- Ebenso keine destruktiven/ändernden Git-Aktionen (`reset`, `rebase`,
+  `checkout --`, `restore`, `clean`, Branch-/Tag-/Remote-Änderungen) ohne
+  ausdrückliche Einzel-Aufforderung des Nutzers in genau diesem Fall.
+- Der Nutzer entscheidet, was und wann committed/gepusht wird.
+
 ## wichtigste Regel
 
 **Dateien unter `custom_components/` niemals ändern.** Sie sind Upstream-Code
